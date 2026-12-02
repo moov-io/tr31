@@ -17,5 +17,9 @@
 
 package tr31
 
-// Version Number
-const Version = "v1.3.2"
+// Version is the version of tr31. Release builds set it from the git tag with
+//
+//	-ldflags "-X github.com/moov-io/tr31.Version=vX.Y.Z"
+//
+// The value is "dev" for builds that do not set it.
+var Version = "dev"
