@@ -48,9 +48,8 @@ func newServer(handler http.Handler, httpAddr string, logger log.Logger) *http.S
 		Addr:    httpAddr,
 		Handler: handler,
 		TLSConfig: &tls.Config{
-			InsecureSkipVerify:       false,
-			PreferServerCipherSuites: true,
-			MinVersion:               tls.VersionTLS12,
+			InsecureSkipVerify: false,
+			MinVersion:         tls.VersionTLS12,
 		},
 		ReadTimeout:       readTimeout,
 		ReadHeaderTimeout: readTimeout,
