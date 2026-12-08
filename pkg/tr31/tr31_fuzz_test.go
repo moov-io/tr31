@@ -59,7 +59,8 @@ func FuzzUnwrap(f *testing.F) {
 			return
 		}
 
-		rewrapped, err := kb.Wrap(key, nil)
+		maskedLen := len(key)
+		rewrapped, err := kb.Wrap(key, &maskedLen)
 		require.NoError(t, err)
 		kb2, err := NewKeyBlock(kbpk, nil)
 		require.NoError(t, err)
