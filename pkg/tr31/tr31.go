@@ -503,7 +503,10 @@ func (h *Header) GetBlocks() map[string]string {
 func (h *Header) Dump(keyLen int) (string, error) {
 	algoBlockSize := h._versionIDAlgoBlockSize[h.VersionID]
 	padLen := algoBlockSize - ((2 + keyLen) % algoBlockSize)
-	blocksNum, blocks, _ := h.Blocks.Dump(algoBlockSize)
+	blocksNum, blocks, err := h.Blocks.Dump(algoBlockSize)
+	if err != nil {
+		return "", err
+	}
 
 	kbLen := 16 + 4 + (keyLen * 2) + (padLen * 2) + (h._versionIDKeyBlockMacLen[h.VersionID] * 2) + len(blocks)
 
@@ -637,7 +640,10 @@ func (kb *KeyBlock) Wrap(key []byte, maskedKeyLen *int) (string, error) {
 	}
 	maskedKeyLen = &wrappedMaskedLen
 	// Call the wrap function based on the header's versionID
-	headerDump, _ := kb.header.Dump(*maskedKeyLen)
+	headerDump, err := kb.header.Dump(*maskedKeyLen)
+	if err != nil {
+		return "", err
+	}
 	wrapData, err := wrapFunc(kb, headerDump, key, *maskedKeyLen-len(key))
 	return wrapData, err
 }
@@ -653,7 +659,10 @@ func (kb *KeyBlock) Unwrap(keyBlock string) ([]byte, error) {
 			Message: BlockErrorHeaderLen,
 		}
 	}
-	headerLen, _ := kb.header.Load(keyBlock)
+	headerLen, err := kb.header.Load(keyBlock)
+	if err != nil {
+		return nil, err
+	}
 
 	// Verify block length
 	if !asciiNumeric(keyBlock[1:5]) {
@@ -768,12 +777,15 @@ func (kb *KeyBlock) BWrap(header string, key []byte, extraPad int) (string, erro
 	}
 
 	// Derive Key Block Encryption and Authentication Keys
-	kbek, kbak, _ := kb.BDerive()
+	kbek, kbak, err := kb.BDerive()
+	if err != nil {
+		return "", err
+	}
 
 	// Format key data: 2-byte key length measured in bits + key + pad
 	padLen := 8 - ((2 + len(key) + extraPad) % 8)
 	pad := make([]byte, padLen+extraPad)
-	err := Rand(pad)
+	err = Rand(pad)
 	if err != nil {
 		return "", &KeyBlockError{
 			Message: err.Error(),
@@ -796,7 +808,10 @@ func (kb *KeyBlock) BWrap(header string, key []byte, extraPad int) (string, erro
 	copy(clearKeyData[2+len(key):], pad)
 
 	// Generate MAC
-	mac, _ := kb.bGenerateMac(kbak, header, clearKeyData)
+	mac, err := kb.bGenerateMac(kbak, header, clearKeyData)
+	if err != nil {
+		return "", err
+	}
 
 	// Encrypt key data using TDES CBC
 	encKey, err := EncryptTDESCBC(kbek, mac, clearKeyData)
@@ -1087,7 +1102,10 @@ func (kb *KeyBlock) cDerive() ([]byte, []byte, error) {
 func (kb *KeyBlock) cGenerateMAC(kbak []byte, header string, keyData []byte) ([]byte, error) {
 	// Concatenate header and key data
 	data := append([]byte(header), keyData...)
-	encData, _ := GenerateCBCMAC(kbak, data, 1, 4, DES)
+	encData, err := GenerateCBCMAC(kbak, data, 1, 4, DES)
+	if err != nil {
+		return nil, err
+	}
 	// Return the last block of the encrypted data as the MAC
 	return encData, nil
 }
@@ -1105,10 +1123,16 @@ func (kb *KeyBlock) CUnwrap(header string, keyData []byte, receivedMAC []byte) (
 	}
 
 	// Derive Key Block Encryption and Authentication Keys
-	kbek, kbak, _ := kb.cDerive()
+	kbek, kbak, err := kb.cDerive()
+	if err != nil {
+		return nil, err
+	}
 
 	// Validate MAC
-	mac, _ := kb.cGenerateMAC(kbak, header, keyData)
+	mac, err := kb.cGenerateMAC(kbak, header, keyData)
+	if err != nil {
+		return nil, err
+	}
 	if !compareMAC(mac, receivedMAC) {
 		return nil, &KeyBlockError{BlockErrorMacNotMatched}
 	}
@@ -1240,7 +1264,10 @@ func (kb *KeyBlock) dDerive() ([]byte, []byte, error) {
 		return nil, nil, fmt.Errorf(ErrUnsupportedKBKP, len(kb.kbpk))
 	}
 
-	_, k2, _ := kb.deriveAESCMACSubkeys(kb.kbpk)
+	_, k2, err := kb.deriveAESCMACSubkeys(kb.kbpk)
+	if err != nil {
+		return nil, nil, err
+	}
 	// Produce the same number of keying material as the key's length.
 	// Each call to CMAC produces 128 bits of keying material.
 	// AES-128 -> 1 call to CMAC  -> AES-128 KBEK/KBAK
@@ -1257,13 +1284,19 @@ func (kb *KeyBlock) dDerive() ([]byte, []byte, error) {
 		// Encryption key
 		kdInput[1] = 0x00
 		kdInput[2] = 0x00
-		encData, _ := GenerateCBCMAC(kb.kbpk, xor(kdInput, k2), 1, 16, AES)
+		encData, err := GenerateCBCMAC(kb.kbpk, xor(kdInput, k2), 1, 16, AES)
+		if err != nil {
+			return nil, nil, err
+		}
 		kbek = append(kbek, encData...)
 
 		// Authentication key
 		kdInput[1] = 0x00
 		kdInput[2] = 0x01
-		encData2, _ := GenerateCBCMAC(kb.kbpk, xor(kdInput, k2), 1, 16, AES)
+		encData2, err := GenerateCBCMAC(kb.kbpk, xor(kdInput, k2), 1, 16, AES)
+		if err != nil {
+			return nil, nil, err
+		}
 		kbak = append(kbak, encData2...)
 	}
 	return kbek[:len(kb.kbpk)], kbak[:len(kb.kbpk)], nil
@@ -1354,7 +1387,10 @@ func (kb *KeyBlock) DUnwrap(header string, keyData, receivedMAC []byte) ([]byte,
 	}
 
 	// Derive Key Block Encryption and Authentication Keys
-	kbek, kbak, _ := kb.dDerive()
+	kbek, kbak, err := kb.dDerive()
+	if err != nil {
+		return nil, err
+	}
 	// Decrypt key data
 	clearKeyData, err := DecryptAESCBC(kbek, receivedMAC, keyData)
 	if err != nil {
@@ -1362,7 +1398,10 @@ func (kb *KeyBlock) DUnwrap(header string, keyData, receivedMAC []byte) ([]byte,
 	}
 
 	// Validate MAC
-	mac, _ := kb.dGenerateMAC(kbak, []byte(header), clearKeyData)
+	mac, err := kb.dGenerateMAC(kbak, []byte(header), clearKeyData)
+	if err != nil {
+		return nil, err
+	}
 	if !CompareByte(mac, receivedMAC) {
 		return nil, &KeyBlockError{BlockErrorMacNotMatched}
 	}
