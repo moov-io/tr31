@@ -313,27 +313,29 @@ func (b *Blocks) parseExtendedLen(blockID string, blocks string, i int) (int, in
 	return blockDataLen, i + int(blockLenLen), nil
 }
 
+func isShortLastBlock(rest string) bool {
+	if len(rest) < 2 {
+		return false
+	}
+	n, err := hexToInt(rest[:2])
+	return err == nil && n >= 4 && n-4 == len(rest)-2
+}
+
 // Load parses a string of blocks and loads them into the container
 func (b *Blocks) Load(blocksNum int, blocks string) (int, error) {
 	b._blocks = make(map[string]string)
 
 	i := 0
 	for j := 0; j < blocksNum; j++ {
-		if len(blocks) < 1 {
-			return 0, &HeaderError{Message: fmt.Sprintf(BlockErrorIdMalformed, "")}
-		}
-		if len(blocks) < 2 || len(blocks[:2]) != 2 {
-			return 0, &HeaderError{Message: fmt.Sprintf(BlockErrorIdMalformed, blocks[i:i+1])}
-		}
 		if len(blocks) < i+2 {
-			return 0, &HeaderError{Message: fmt.Sprintf(BlockErrorIdMalformed, blocks[i:i+1])}
+			return 0, &HeaderError{Message: fmt.Sprintf(BlockErrorIdMalformed, blocks[i:])}
 		}
 		blockID := blocks[i : i+2]
 		i += 2
 		if !asciiAlphanumeric(blockID) {
 			return 0, &HeaderError{Message: fmt.Sprintf(BlockErrorIdInvalid, blockID)}
 		}
-		if len(blocks) < i+4 {
+		if len(blocks) < i+4 && !isShortLastBlock(blocks[i:]) {
 			return 0, &HeaderError{Message: fmt.Sprintf(BlockErrorLenMalformed, blockID, blocks[i:])}
 		}
 		blockLenS := blocks[i : i+2]
@@ -520,7 +522,7 @@ func (h *Header) Dump(keyLen int) (string, error) {
 // Load parses a string of header data and loads it into the Header
 func (h *Header) Load(header string) (int, error) {
 	if len(header) < 16 {
-		return 0, &HeaderError{Message: fmt.Sprintf(HeaderErrLenLimit, len(header), header[:16])}
+		return 0, &HeaderError{Message: fmt.Sprintf(HeaderErrLenLimit, len(header), header)}
 	}
 	if !asciiAlphanumeric(header[:16]) {
 		return 0, &HeaderError{Message: fmt.Sprintf(HeaderErrEncoding, header[:16])}
