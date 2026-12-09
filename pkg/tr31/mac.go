@@ -87,7 +87,8 @@ func generateRetailMAC(key1 []byte, key2 []byte, data []byte, padding int, lengt
 	}
 
 	// First, encrypt using key1
-	encData, err := EncryptTDESCBC(key1, make([]byte, 8), paddedData)
+	// The retail MAC (ISO 9797-1 Algorithm 3) uses a zero IV by design.
+	encData, err := EncryptTDESCBC(key1, make([]byte, 8), paddedData) //nolint:gosec // G407: zero IV is part of the MAC algorithm
 	if err != nil {
 		return nil, fmt.Errorf("invalid encrypt using key1: %v", err)
 	}
