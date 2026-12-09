@@ -87,7 +87,7 @@ func generateRetailMAC(key1 []byte, key2 []byte, data []byte, padding int, lengt
 	}
 
 	// First, encrypt using key1
-	encData, err := EncryptTDESCBC(key1, make([]byte, 8), paddedData)
+	encData, err := EncryptTDESCBC(key1, make([]byte, 8), paddedData) //nolint:gosec
 	if err != nil {
 		return nil, fmt.Errorf("invalid encrypt using key1: %v", err)
 	}
