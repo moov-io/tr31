@@ -1,84 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797443542630,
+  "lastUpdate": 1797516370651,
   "repoUrl": "https://github.com/moov-io/tr31",
   "entries": {
     "moov-io/tr31": [
-      {
-        "commit": {
-          "author": {
-            "name": "renovate[bot]",
-            "username": "renovate[bot]",
-            "email": "29139614+renovate[bot]@users.noreply.github.com"
-          },
-          "committer": {
-            "name": "GitHub",
-            "username": "web-flow",
-            "email": "noreply@github.com"
-          },
-          "id": "f482e3ab597beaed9b08b571e7c9cc1f2b346c9a",
-          "message": "chore(deps): update github/codeql-action action to v4.38.1 (#66)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
-          "timestamp": "2026-09-18T22:08:57Z",
-          "url": "https://github.com/moov-io/tr31/commit/f482e3ab597beaed9b08b571e7c9cc1f2b346c9a"
-        },
-        "date": 1789998642911,
-        "tool": "go",
-        "benches": [
-          {
-            "name": "BenchmarkUnwrap_D_32_WithSetup",
-            "value": 4222,
-            "unit": "ns/op\t    8388 B/op\t      60 allocs/op",
-            "extra": "277574 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkUnwrap_D_32_WithSetup - ns/op",
-            "value": 4222,
-            "unit": "ns/op",
-            "extra": "277574 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkUnwrap_D_32_WithSetup - B/op",
-            "value": 8388,
-            "unit": "B/op",
-            "extra": "277574 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkUnwrap_D_32_WithSetup - allocs/op",
-            "value": 60,
-            "unit": "allocs/op",
-            "extra": "277574 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkUnwrap_D_32_Parallel",
-            "value": 3115,
-            "unit": "ns/op\t  10.27 MB/s\t    8387 B/op\t      59 allocs/op",
-            "extra": "454791 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkUnwrap_D_32_Parallel - ns/op",
-            "value": 3115,
-            "unit": "ns/op",
-            "extra": "454791 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkUnwrap_D_32_Parallel - MB/s",
-            "value": 10.27,
-            "unit": "MB/s",
-            "extra": "454791 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkUnwrap_D_32_Parallel - B/op",
-            "value": 8387,
-            "unit": "B/op",
-            "extra": "454791 times\n4 procs"
-          },
-          {
-            "name": "BenchmarkUnwrap_D_32_Parallel - allocs/op",
-            "value": 59,
-            "unit": "allocs/op",
-            "extra": "454791 times\n4 procs"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -6450,6 +6374,76 @@ window.BENCHMARK_DATA = {
             "value": 60,
             "unit": "allocs/op",
             "extra": "386446 times\n2 procs"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "renovate[bot]",
+            "username": "renovate[bot]",
+            "email": "29139614+renovate[bot]@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "ea9e3da75ab9a60ec5d9bade1ef9ae04de54c780",
+          "message": "fix(deps): update module github.com/moov-io/base to v0.69.1 (#102)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-15T20:09:40Z",
+          "url": "https://github.com/moov-io/tr31/commit/ea9e3da75ab9a60ec5d9bade1ef9ae04de54c780"
+        },
+        "date": 1797516370281,
+        "tool": "go",
+        "benches": [
+          {
+            "name": "BenchmarkUnwrap_D_32_WithSetup",
+            "value": 4035.5,
+            "unit": "ns/op\t8387 B/op\t60 allocs/op",
+            "extra": "297285 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkUnwrap_D_32_WithSetup - ns/op",
+            "value": 4035.5,
+            "unit": "ns/op",
+            "extra": "297285 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkUnwrap_D_32_WithSetup - B/op",
+            "value": 8387,
+            "unit": "B/op",
+            "extra": "297285 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkUnwrap_D_32_WithSetup - allocs/op",
+            "value": 60,
+            "unit": "allocs/op",
+            "extra": "297285 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkUnwrap_D_32_Parallel",
+            "value": 3104,
+            "unit": "ns/op\t8387 B/op\t60 allocs/op",
+            "extra": "384387 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkUnwrap_D_32_Parallel - ns/op",
+            "value": 3104,
+            "unit": "ns/op",
+            "extra": "384387 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkUnwrap_D_32_Parallel - B/op",
+            "value": 8387,
+            "unit": "B/op",
+            "extra": "384387 times\n2 procs"
+          },
+          {
+            "name": "BenchmarkUnwrap_D_32_Parallel - allocs/op",
+            "value": 60,
+            "unit": "allocs/op",
+            "extra": "384387 times\n2 procs"
           }
         ]
       }
