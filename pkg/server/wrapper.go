@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"time"
 
@@ -56,7 +55,7 @@ func TransactionKey(params UnifiedParams) (string, error) {
 func readKey(vault SecretManager, params UnifiedParams) (string, error) {
 	kbpkStr, err := vault.ReadSecret(params.KeyPath, params.KeyName)
 	if err != nil {
-		return "", errors.New(err.Message)
+		return "", err
 	}
 	return kbpkStr, nil
 }
@@ -66,13 +65,13 @@ func EncryptData(params UnifiedParams) (string, error) {
 	kbpkStr := params.Kbkp
 	kbpk, err := hex.DecodeString(kbpkStr)
 	if err != nil {
-		return "", fmt.Errorf("failed to decode kbpk string: %v", err)
+		return "", fmt.Errorf("failed to decode kbpk string: %w", err)
 	}
 
 	// Decode encryption key string
 	enckey, err := hex.DecodeString(params.EncKey)
 	if err != nil {
-		return "", fmt.Errorf("failed to decode encryption key: %v", err)
+		return "", fmt.Errorf("failed to decode encryption key: %w", err)
 	}
 
 	// Create TR-31 header
@@ -84,19 +83,19 @@ func EncryptData(params UnifiedParams) (string, error) {
 		params.Header.KeyVersion,
 		params.Header.Exportability)
 	if err != nil {
-		return "", fmt.Errorf("failed to create TR-31 header: %v", err)
+		return "", fmt.Errorf("failed to create TR-31 header: %w", err)
 	}
 
 	// Create TR-31 key block
 	kblock, err := tr31.NewKeyBlock(kbpk, header)
 	if err != nil {
-		return "", fmt.Errorf("failed to create TR-31 key block: %v", err)
+		return "", fmt.Errorf("failed to create TR-31 key block: %w", err)
 	}
 
 	// Wrap the encryption key
 	kb, err := kblock.Wrap(enckey, nil)
 	if err != nil {
-		return "", fmt.Errorf("failed to wrap encryption key: %v", err)
+		return "", fmt.Errorf("failed to wrap encryption key: %w", err)
 	}
 
 	return kb, nil
