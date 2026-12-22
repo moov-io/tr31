@@ -376,7 +376,7 @@ By default the HTTP server listens on `:8096` and the admin server listens on `:
 | GET    |              | /machine/{ik}      | Get a machine  |
 | GET    |              | :9106/version      | Server version (admin server) |
 
-Errors return a JSON body `{"error": "..."}`. A missing required field returns `400 Bad Request`.
+Errors return a JSON body `{"error": "..."}`. A missing required field returns `400 Bad Request`. A request body that is not valid JSON, a header value that is not valid, a key that is not valid hex, a key block that does not unwrap, and a Vault path or token that Vault does not accept return `400 Bad Request`. If the server cannot connect to Vault, or Vault is not available, the server returns `503 Service Unavailable`. If a different Vault error occurs, the server returns `502 Bad Gateway`.
 
 **Encrypt Data** (all fields are required)
 

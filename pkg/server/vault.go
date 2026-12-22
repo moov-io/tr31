@@ -8,6 +8,14 @@ import (
 
 type VaultError struct {
 	Message string
+
+	// Err is the error from the Vault client, if the failure came from Vault.
+	Err error
+}
+
+// Unwrap returns the error from the Vault client, if there is one.
+func (e *VaultError) Unwrap() error {
+	return e.Err
 }
 
 func (e *VaultError) Error() string {
@@ -168,7 +176,7 @@ func (v *VaultClient) ReadSecret(path, key string) (string, *VaultError) {
 
 	secret, vErr := client.Logical().Read(path)
 	if vErr != nil || secret == nil {
-		return "", &VaultError{Message: fmt.Sprintf(VaultErrorReadResult, vErr)}
+		return "", &VaultError{Message: fmt.Sprintf(VaultErrorReadResult, vErr), Err: vErr}
 	}
 
 	// Extract the value
