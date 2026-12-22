@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -25,6 +26,9 @@ const (
 	defaultHTTPAddr  = ":8096"
 	defaultAdminAddr = ":9106"
 )
+
+// errTerminated shows that the process received SIGINT or SIGTERM.
+var errTerminated = errors.New("terminated")
 
 var (
 	// Use the moov-io/base ports for tr31, or the same ports as a local default
@@ -104,7 +108,8 @@ func main() {
 	go func() {
 		c := make(chan os.Signal, 1)
 		signal.Notify(c, syscall.SIGINT, syscall.SIGTERM)
-		errs <- fmt.Errorf("%s", <-c)
+		<-c
+		errs <- errTerminated
 	}()
 
 	// Check to see if our -admin.addr flag has been overridden
@@ -121,7 +126,7 @@ func main() {
 	adminServer.AddVersionHandler(tr31.Version) // Setup 'GET /version'
 	go func() {
 		logger.Logf("admin listening on %s", adminServer.BindAddr())
-		if err := adminServer.Listen(); err != nil {
+		if err := adminServer.Listen(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			err = fmt.Errorf("problem starting admin http: %v", err)
 			logger.LogError(err)
 			errs <- err
@@ -133,14 +138,13 @@ func main() {
 	go func() {
 		if certFile, keyFile := os.Getenv("HTTPS_CERT_FILE"), os.Getenv("HTTPS_KEY_FILE"); certFile != "" && keyFile != "" {
 			logger.Logf("startup binding to %s for secure HTTP server", *httpAddr)
-			if err := serve.ListenAndServeTLS(certFile, keyFile); err != nil {
+			if err := serve.ListenAndServeTLS(certFile, keyFile); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errs <- err
 				logger.LogError(err)
 			}
 		} else {
 			logger.Logf("startup binding to %s for HTTP server", *httpAddr)
-			if err := serve.ListenAndServe(); err != nil {
-
+			if err := serve.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errs <- err
 				logger.LogError(err)
 			}
@@ -150,6 +154,10 @@ func main() {
 
 	if err := <-errs; err != nil {
 		shutdownServer()
+		if errors.Is(err, errTerminated) {
+			logger.Log("shutdown signal received")
+			return
+		}
 		logger.LogError(err)
 	}
 }
