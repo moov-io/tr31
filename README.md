@@ -58,6 +58,15 @@ go install github.com/moov-io/tr31/cmd/server@latest
 
 The releases do not include prebuilt binaries.
 
+To build the binaries from the source:
+
+```bash
+go build -o bin/tr31 ./cmd/tr31
+go build -o bin/server ./cmd/server
+```
+
+The project does not include a Dockerfile. The project does not supply a container image.
+
 ## Usage
 
 ### Basic Example
@@ -228,6 +237,8 @@ The library supports different TR-31 versions with specific characteristics:
 | D       | AES            | 16, 24, or 32       |
 
 TDES KBPKs must have odd parity, and the 8-byte parts of the key must be different. `GenerateKBPK` sets the parity for you.
+
+`ValidateKBPK` checks the odd parity of a TDES KBPK. `Wrap` and `Unwrap` do not call `ValidateKBPK`. Therefore, `Wrap` and `Unwrap` accept a TDES KBPK that does not have odd parity. The sample KBPK `DD7515F2BFC17F85CE48F3CA25CB21F6` is a test vector from the standard. Some bytes of this KBPK have even parity. `ValidateKBPK` does not accept this key for versions A, B and C. `Wrap` and `Unwrap` accept this key.
 
 ```go
 // Double-length TDES KBPK for version B (the usual ZMK size on many HSMs)
@@ -432,6 +443,8 @@ curl http://localhost:8096/machines
 curl http://localhost:8096/machine/4c1be97a6604c657
 ```
 
+The `/machine` endpoints keep machine records in memory. `POST /machine` calculates the machine ID from the Vault address and the Vault token. `InitialKey` is a TDES CBC-MAC of `VaultAddress` + `VaultToken`. The key is the ASCII character `E` (0x45) repeated 24 times. `TransactionKey` is the same calculation with the ASCII character `F` (0x46) repeated 24 times. The CBC-MAC uses zero padding and a zero IV, and the ID is the last 8 bytes of the result, encoded as hex. The server does not set `CreatedAt`. Therefore, the value is always `0001-01-01T00:00:00Z`. A second `POST /machine` with the same Vault address and token returns `400 Bad Request` and `already exists`. `/encrypt_data` and `/decrypt_data` do not use machines. The server does not keep machines after it stops.
+
 #### Vault setup
 
 The CLI and the server read the KBPK (hex encoded) from a Vault KV v2 secret. `-key_path` / `KeyPath` is the KV v2 API path, which includes `data/`. `-key_name` / `KeyName` is the field in the secret.
@@ -444,6 +457,8 @@ vault kv put secret/tr31 kbpk=DD7515F2BFC17F85CE48F3CA25CB21F6
 A path without `data/` (for example `secret/tr31`) fails with `missing 'data' key in secret response`.
 
 `make setup` starts a Vault dev server with Docker Compose (address `http://localhost:8200`, token `myroot`) and stores this test KBPK at `secret/tr31` (field `kbpk`). Do not use the test KBPK in production.
+
+`make setup` waits until the setup container stops. If the setup container exits with an error, `make setup` fails.
 
 
 ## Contributing

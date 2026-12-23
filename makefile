@@ -25,6 +25,10 @@ endif
 .PHONY: setup
 setup:
 	docker compose up -d --force-recreate --remove-orphans
+	@id=$$(docker compose ps -aq setup); \
+	if [ -z "$$id" ]; then echo "setup container not found"; exit 1; fi; \
+	rc=$$(docker wait "$$id") || exit 1; \
+	exit $$rc
 
 .PHONY: teardown
 teardown:
