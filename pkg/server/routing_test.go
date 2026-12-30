@@ -1,6 +1,13 @@
 package server
 
 import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+
 	"bytes"
 	"encoding/json"
 	"log"
@@ -8,6 +15,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/hashicorp/vault/api"
+	"github.com/moov-io/tr31/pkg/tr31"
 
 	moovhttp "github.com/moov-io/base/http"
 	"github.com/stretchr/testify/require"
@@ -475,7 +485,7 @@ func Test_DecryptData(t *testing.T) {
 				KeyName:  "kbkp",
 				KeyBlock: "INVALID_KEYBLOCK_1234",
 			},
-			expectedStatus: http.StatusInternalServerError,
+			expectedStatus: http.StatusBadRequest,
 			validateResp:   false,
 		},
 		{
@@ -501,7 +511,7 @@ func Test_DecryptData(t *testing.T) {
 			method:         "POST",
 			url:            "/decrypt_data",
 			body:           nil,
-			expectedStatus: http.StatusInternalServerError,
+			expectedStatus: http.StatusBadRequest,
 			validateResp:   false,
 		},
 		{
@@ -655,7 +665,7 @@ func TestRouting_EncryptData(t *testing.T) {
 					ModeOfUse: "E", KeyVersion: "00", Exportability: "N",
 				},
 			},
-			expectedStatus: http.StatusInternalServerError,
+			expectedStatus: http.StatusBadRequest,
 			expectedError:  "version ID",
 		},
 	}
@@ -683,4 +693,71 @@ func TestRouting_EncryptData(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCodeFrom(t *testing.T) {
+	headerErr := fmt.Errorf("failed to create TR-31 header: %w", &tr31.HeaderError{Message: "version ID (Z) is not supported"})
+	_, hexErr := hex.DecodeString("ZZZZ")
+	_, hexLenErr := hex.DecodeString("ABC")
+
+	tests := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"nil", nil, http.StatusOK},
+		{"missing field", errInvalidKeyPath, http.StatusBadRequest},
+		{"already exists", ErrAlreadyExists, http.StatusBadRequest},
+		{"not found", ErrNotFound, http.StatusNotFound},
+		{"invalid json", fmt.Errorf("%w: %s", errInvalidJSON, "unexpected end of JSON input"), http.StatusBadRequest},
+		{"header error", headerErr, http.StatusBadRequest},
+		{"key block error", &tr31.KeyBlockError{Message: "key block MAC is not matched"}, http.StatusBadRequest},
+		{"non-hex input", fmt.Errorf("failed to decode encryption key: %w", hexErr), http.StatusBadRequest},
+		{"odd-length hex input", fmt.Errorf("failed to decode encryption key: %w", hexLenErr), http.StatusBadRequest},
+		{"vault secret not found", &VaultError{Message: "Error reading from Vault or no data found:<nil>"}, http.StatusBadRequest},
+		{"vault permission denied", &VaultError{Message: "denied", Err: &api.ResponseError{StatusCode: 403}}, http.StatusBadRequest},
+		{"vault server error", &VaultError{Message: "down", Err: &api.ResponseError{StatusCode: 503}}, http.StatusServiceUnavailable},
+		{"vault too many requests", &VaultError{Message: "busy", Err: &api.ResponseError{StatusCode: 429}}, http.StatusServiceUnavailable},
+		{"vault connection refused", &VaultError{Message: "refused", Err: &url.Error{Op: "Get", URL: "http://127.0.0.1:1", Err: &net.OpError{Op: "dial", Err: errors.New("connection refused")}}}, http.StatusServiceUnavailable},
+		{"vault timeout", &VaultError{Message: "timeout", Err: context.DeadlineExceeded}, http.StatusServiceUnavailable},
+		{"vault missing client token", &VaultError{Message: "missing", Err: &api.ResponseError{StatusCode: 400, Errors: []string{"missing client token"}}}, http.StatusBadRequest},
+		{"vault other 400", &VaultError{Message: "bad", Err: &api.ResponseError{StatusCode: 400, Errors: []string{"invalid request"}}}, http.StatusBadGateway},
+		{"vault 412", &VaultError{Message: "sealed", Err: &api.ResponseError{StatusCode: 412}}, http.StatusBadGateway},
+		{"vault unsupported scheme", &VaultError{Message: "scheme", Err: &url.Error{Op: "Get", URL: "ftp://x", Err: errors.New("unsupported protocol scheme")}}, http.StatusBadGateway},
+		{"vault other error", &VaultError{Message: "other", Err: errors.New("x")}, http.StatusBadGateway},
+		{"unknown error", errors.New("something else"), http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, codeFrom(tt.err))
+		})
+	}
+}
+
+func TestHTTPStatusCodesWithVault(t *testing.T) {
+	shouldSkipDockerTest(t)
+
+	router := MakeHTTPHandler(NewService(NewRepositoryInMemory(nil), MODE_VAULT))
+	post := func(path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	decrypt := func(addr, token, path, block string) string {
+		return fmt.Sprintf(`{"VaultAddr":%q,"VaultToken":%q,"KeyPath":%q,"KeyName":"kbpk","KeyBlock":%q}`, addr, token, path, block)
+	}
+	const goodBlock = "B0080P0TE00E000094B420079CC80BA3461F86FE26EFC4A3B8E4FA4C5F5341176EED7B727B8A248E" // gitleaks:allow
+
+	require.Equal(t, http.StatusOK, post("/decrypt_data", decrypt("http://127.0.0.1:8200", "myroot", "secret/data/tr31", goodBlock)).Code)
+	require.Equal(t, http.StatusBadRequest, post("/decrypt_data", "{bad").Code)
+	require.Equal(t, http.StatusBadRequest, post("/decrypt_data", "").Code)
+	require.Equal(t, http.StatusBadRequest, post("/encrypt_data", "[]").Code)
+	require.Equal(t, http.StatusBadRequest, post("/decrypt_data", decrypt("http://127.0.0.1:8200", "myroot", "secret/data/tr31", goodBlock[:len(goodBlock)-1]+"F")).Code)
+	require.Equal(t, http.StatusBadRequest, post("/decrypt_data", decrypt("http://127.0.0.1:8200", "myroot", "secret/data/does-not-exist", goodBlock)).Code)
+	require.Equal(t, http.StatusBadRequest, post("/decrypt_data", decrypt("http://127.0.0.1:8200", "bad-token", "secret/data/tr31", goodBlock)).Code)
+	require.Equal(t, http.StatusServiceUnavailable, post("/decrypt_data", decrypt("http://127.0.0.1:1", "myroot", "secret/data/tr31", goodBlock)).Code)
+
+	encrypt := `{"VaultAddr":"http://127.0.0.1:8200","VaultToken":"myroot","KeyPath":"secret/data/tr31","KeyName":"kbpk","EncryptKey":"ZZZZ","Header":{"VersionId":"B","KeyUsage":"P0","Algorithm":"T","ModeOfUse":"E","KeyVersion":"00","Exportability":"N"}}`
+	require.Equal(t, http.StatusBadRequest, post("/encrypt_data", encrypt).Code)
 }

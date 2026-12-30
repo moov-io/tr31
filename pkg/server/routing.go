@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"reflect"
 	"strconv"
@@ -14,8 +16,10 @@ import (
 	"github.com/go-kit/kit/endpoint"
 	httptransport "github.com/go-kit/kit/transport/http"
 	"github.com/gorilla/mux"
+	"github.com/hashicorp/vault/api"
 	"github.com/moov-io/base"
 	moovhttp "github.com/moov-io/base/http"
+	"github.com/moov-io/tr31/pkg/tr31"
 )
 
 var (
@@ -35,6 +39,9 @@ var (
 	errInvalidKeyBlock     = errors.New("invalid key block")
 	errInvalidEncryptKey   = errors.New("invalid encrypt key")
 	errInvalidHeader       = errors.New("invalid header: VersionId, KeyUsage, Algorithm, ModeOfUse, KeyVersion and Exportability are required")
+
+	// errInvalidJSON is returned when the server cannot decode the JSON body of a request.
+	errInvalidJSON = errors.New("could not parse json request")
 
 	// validationErrors are returned when a request is missing a required field.
 	// They return HTTP 400 Bad Request.
@@ -238,6 +245,21 @@ func encodeError(_ context.Context, err error, w http.ResponseWriter) {
 	}
 }
 
+// vaultRejectedCredentials reports whether Vault refused the request because the
+// client token is missing or not valid.
+func vaultRejectedCredentials(respErr *api.ResponseError) bool {
+	if respErr.StatusCode == http.StatusUnauthorized || respErr.StatusCode == http.StatusForbidden {
+		return true
+	}
+	for _, msg := range respErr.Errors {
+		msg = strings.ToLower(msg)
+		if strings.Contains(msg, "permission denied") || strings.Contains(msg, "missing client token") {
+			return true
+		}
+	}
+	return false
+}
+
 func codeFrom(err error) int {
 	if err == nil {
 		return http.StatusOK
@@ -264,7 +286,52 @@ func codeFrom(err error) int {
 		return http.StatusNotFound
 	case ErrAlreadyExists:
 		return http.StatusBadRequest
-	default:
-		return http.StatusInternalServerError
 	}
+
+	// A request body that is not valid JSON is a client error.
+	if errors.Is(err, errInvalidJSON) {
+		return http.StatusBadRequest
+	}
+
+	// Errors from Vault: a connection problem, or a Vault 5xx or 429 response, returns 503.
+	// A missing secret, or a Vault response that rejects the client credentials, returns 400.
+	// Other Vault errors return 502.
+	var vaultErr *VaultError
+	if errors.As(err, &vaultErr) {
+		var respErr *api.ResponseError
+		var netErr net.Error
+		switch {
+		case vaultErr.Err == nil:
+			return http.StatusBadRequest
+		case errors.As(vaultErr.Err, &respErr):
+			switch {
+			case respErr.StatusCode >= 500 || respErr.StatusCode == http.StatusTooManyRequests:
+				return http.StatusServiceUnavailable
+			case vaultRejectedCredentials(respErr):
+				return http.StatusBadRequest
+			default:
+				return http.StatusBadGateway
+			}
+		case errors.Is(vaultErr.Err, context.DeadlineExceeded):
+			return http.StatusServiceUnavailable
+		case errors.As(vaultErr.Err, &netErr):
+			var opErr *net.OpError
+			if errors.As(vaultErr.Err, &opErr) || netErr.Timeout() {
+				return http.StatusServiceUnavailable
+			}
+			return http.StatusBadGateway
+		default:
+			return http.StatusBadGateway
+		}
+	}
+
+	// Invalid input for the TR-31 library, or a key block that does not unwrap.
+	var headerErr *tr31.HeaderError
+	var blockErr *tr31.KeyBlockError
+	var hexErr hex.InvalidByteError
+	if errors.As(err, &headerErr) || errors.As(err, &blockErr) || errors.As(err, &hexErr) || errors.Is(err, hex.ErrLength) {
+		return http.StatusBadRequest
+	}
+
+	return http.StatusInternalServerError
 }

@@ -20,7 +20,7 @@ func bindJSON(request *http.Request, params interface{}) (err error) {
 	}
 	err = json.Unmarshal(body, params)
 	if err != nil {
-		return fmt.Errorf("could not parse json request: %s", err)
+		return fmt.Errorf("%w: %s", errInvalidJSON, err)
 	}
 	return
 }
